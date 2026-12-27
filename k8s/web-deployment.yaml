@@ -1,0 +1,79 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  labels:
+    app: web
+spec:
+  # no "replicas" here: the HPA controls the number of pods
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      initContainers:
+        - name: init-db
+          image: tehreemtj/fridgechef:v1
+          command: ["python", "init_db.py"]
+          env:
+            - name: DB_HOST
+              value: mysql-service
+            - name: DB_PORT
+              value: "3306"
+            - name: DB_NAME
+              value: fridgechef
+            - name: DB_USER
+              value: fridgechef
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: fridgechef-secret
+                  key: db-password
+      containers:
+        - name: web
+          image: tehreemtj/fridgechef:v1
+          ports:
+            - containerPort: 8000
+          env:
+            - name: DB_HOST
+              value: mysql-service
+            - name: DB_PORT
+              value: "3306"
+            - name: DB_NAME
+              value: fridgechef
+            - name: DB_USER
+              value: fridgechef
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: fridgechef-secret
+                  key: db-password
+            - name: SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: fridgechef-secret
+                  key: secret-key
+            - name: AUTO_INIT_DB
+              value: "0"
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 384Mi
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            timeoutSeconds: 5
